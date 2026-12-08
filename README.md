@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Free Demo Outreach Engine
 
-## Getting Started
+Private tool for finding local businesses in Romania and Lebanon and sending them a personal free-demo offer.
+**Status: Phase 1 (setup, login, markets, dashboard layout).** Sending is not built yet, so nothing can be emailed.
 
-First, run the development server:
+## What you need to run it
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+1. **Node.js 20+** (check with `node -v`).
+2. A free **Supabase** project (supabase.com → New project).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Setup, step by step
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Install packages: `npm install`
+2. Copy the settings file: `cp .env.example .env.local`
+3. In Supabase → Project settings → API, copy the project URL, `anon` key and `service_role` key into `.env.local`.
+4. In Supabase → SQL editor, run these files in order (paste the contents, press Run):
+   - `supabase/migrations/0001_schema.sql`
+   - `supabase/seed.sql`
+5. In Supabase → Authentication → Providers → Email, **turn OFF "Allow new users to sign up"**. Then Authentication → Users → *Add user* with your email and a password.
+6. In the SQL editor, make yourself the admin (without this, you can log in but see no data):
+   ```sql
+   insert into admin_users (user_id) select id from auth.users where email = 'YOUR_EMAIL';
+   ```
+7. Start it: `npm run dev` and open http://localhost:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Security model
 
-## Learn More
+- Every table has Row Level Security. Only users listed in `admin_users` can read or write.
+- Background jobs and public per-lead pages use the service-role key on the server only. Never expose it.
+- `emails` has unique indexes so a lead can never get more than one initial email and one reminder.
 
-To learn more about Next.js, take a look at the following resources:
+## Scheduled jobs (from Phase 2)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Jobs are Next.js API routes under `/api/jobs/*` (Node runtime, because Nodemailer and IMAP need Node). Supabase `pg_cron` calls them with the `CRON_SECRET`. Details are added with each phase.
