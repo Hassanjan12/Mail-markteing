@@ -47,3 +47,15 @@ export function priorityScore(input: {
 
   return Math.max(0, Math.min(100, websitePart + ratingPart + reviewPart));
 }
+
+/** Social / link-in-bio / free-builder hosts: many unrelated businesses share these, so they are
+ *  NOT a real "own website" and must not be used to detect duplicates. */
+const SHARED_HOSTS = [
+  "facebook.com", "fb.com", "instagram.com", "linktr.ee", "tiktok.com", "twitter.com", "x.com",
+  "linkedin.com", "youtube.com", "wa.me", "whatsapp.com", "business.site", "google.com", "goo.gl",
+  "booking.com", "tripadvisor.com", "yelp.com", "wixsite.com", "blogspot.com", "wordpress.com",
+];
+export function isSharedHost(host?: string | null): boolean {
+  if (!host) return false;
+  return SHARED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+}

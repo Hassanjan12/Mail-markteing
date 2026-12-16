@@ -1,11 +1,17 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { searchText } from "@/lib/places";
-import { normalizeHost, phoneDigits, priorityScore } from "@/lib/leads-utils";
+import { isSharedHost, normalizeHost, phoneDigits, priorityScore } from "@/lib/leads-utils";
 
 const MAX_PAGES = 5;          // hard cap per run: at most 100 results fetched (cost guard)
 const HARD_CAP_NEW = 100;     // never insert more than this per run
 
 export type DiscoverCounts = { fetched: number; inserted: number; duplicates: number; skipped: number; pages: number };
+
+/** Host used only for duplicate detection (null for Facebook etc., which many businesses share). */
+function dedupeHost(url?: string | null) {
+  const h = normalizeHost(url);
+  return h && !isSharedHost(h) ? h : null;
+}
 
 const MARKET_REGION: Record<string, { regionCode: string; languageCode: string; leadLanguage: string }> = {
   RO: { regionCode: "RO", languageCode: "ro", leadLanguage: "ro" },
@@ -57,7 +63,7 @@ export async function runCampaign(
 
     // One batched lookup for existing leads (across ALL campaigns and markets).
     const ids = candidates.map((p) => p.id);
-    const hosts = candidates.map((p) => normalizeHost(p.website)).filter((x): x is string => !!x);
+    const hosts = candidates.map((p) => dedupeHost(p.website)).filter((x): x is string => !!x);
     const phones = candidates.map((p) => phoneDigits(p.phone)).filter((x): x is string => !!x);
     const known = { ids: new Set<string>(), hosts: new Set<string>(), phones: new Set<string>() };
     const lookups: Promise<void>[] = [];
@@ -70,7 +76,7 @@ export async function runCampaign(
     const rows: Record<string, unknown>[] = [];
     for (const p of candidates) {
       if (counts.inserted + rows.length >= target) break;
-      const host = normalizeHost(p.website);
+      const host = dedupeHost(p.website);
       const digits = phoneDigits(p.phone);
       if (known.ids.has(p.id) || (host && known.hosts.has(host)) || (digits && known.phones.has(digits))) {
         counts.duplicates++;
