@@ -16,7 +16,13 @@ const MARKET_REGION: Record<string, { regionCode: string; languageCode: string; 
  * Finds new businesses for one campaign and saves them as leads (status "found").
  * Safe to re-run: duplicates (place id, website, phone) are skipped, never inserted twice.
  */
-export async function runCampaign(supabase: SupabaseClient, campaignId: string): Promise<DiscoverCounts> {
+export async function runCampaign(
+  supabase: SupabaseClient,
+  campaignId: string,
+  opts: { budgetMs?: number } = {},
+): Promise<DiscoverCounts> {
+  const startedAt = Date.now();
+  const budgetMs = opts.budgetMs ?? 40_000; // stop fetching more pages before the server time limit
   const { data: campaign, error } = await supabase
     .from("campaigns")
     .select("id, market_id, city, category, language, max_new_per_run, markets(code)")
@@ -34,7 +40,7 @@ export async function runCampaign(supabase: SupabaseClient, campaignId: string):
   const query = `${campaign.category} ${campaign.city}`;
   let pageToken: string | undefined;
 
-  while (counts.inserted < target && counts.pages < MAX_PAGES) {
+  while (counts.inserted < target && counts.pages < MAX_PAGES && Date.now() - startedAt < budgetMs) {
     const page = await searchText({
       query,
       regionCode: region.regionCode,
@@ -60,15 +66,20 @@ export async function runCampaign(supabase: SupabaseClient, campaignId: string):
     if (phones.length) lookups.push(Promise.resolve(supabase.from("leads").select("phone_digits").in("phone_digits", phones)).then(({ data }) => { data?.forEach((r) => known.phones.add(r.phone_digits)); }));
     await Promise.all(lookups);
 
+    // Decide which candidates are new, then save them in ONE batch (much faster than one by one).
+    const rows: Record<string, unknown>[] = [];
     for (const p of candidates) {
-      if (counts.inserted >= target) break;
+      if (counts.inserted + rows.length >= target) break;
       const host = normalizeHost(p.website);
       const digits = phoneDigits(p.phone);
       if (known.ids.has(p.id) || (host && known.hosts.has(host)) || (digits && known.phones.has(digits))) {
         counts.duplicates++;
         continue;
       }
-      const { error: insErr } = await supabase.from("leads").insert({
+      known.ids.add(p.id);
+      if (host) known.hosts.add(host);
+      if (digits) known.phones.add(digits);
+      rows.push({
         market_id: campaign.market_id,
         campaign_id: campaign.id,
         place_id: p.id,
@@ -86,14 +97,21 @@ export async function runCampaign(supabase: SupabaseClient, campaignId: string):
         priority_score: priorityScore({ hasWebsite: !!p.website, rating: p.rating, reviewCount: p.reviewCount }),
         status: "found",
       });
-      if (insErr) {
-        if (insErr.code === "23505") counts.duplicates++; // lost a race with another run: fine
-        else throw new Error(`Insert failed: ${insErr.message}`);
+    }
+    if (rows.length) {
+      const { error: batchErr } = await supabase.from("leads").insert(rows);
+      if (!batchErr) {
+        counts.inserted += rows.length;
+      } else if (batchErr.code === "23505") {
+        // A duplicate slipped in (another run at the same time): fall back to one by one.
+        for (const row of rows) {
+          const { error: oneErr } = await supabase.from("leads").insert(row);
+          if (!oneErr) counts.inserted++;
+          else if (oneErr.code === "23505") counts.duplicates++;
+          else throw new Error(`Insert failed: ${oneErr.message}`);
+        }
       } else {
-        counts.inserted++;
-        if (host) known.hosts.add(host);
-        if (digits) known.phones.add(digits);
-        known.ids.add(p.id);
+        throw new Error(`Insert failed: ${batchErr.message}`);
       }
     }
 

@@ -27,7 +27,7 @@ export function CampaignForm({ markets, defaultCode }: { markets: { id: string; 
           <datalist id="categories">{CATEGORY_PRESETS.map((c) => <option key={c} value={c} />)}</datalist>
         </label>
         <label className="text-sm">New businesses per run (max 100)
-          <Input name="max_new_per_run" type="number" min={1} max={100} defaultValue={50} className="mt-1" />
+          <Input name="max_new_per_run" type="number" min={1} max={100} defaultValue={20} className="mt-1" />
         </label>
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="auto_run" /> Include in the scheduled daily run

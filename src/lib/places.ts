@@ -53,7 +53,7 @@ export async function searchText(opts: {
       pageSize: opts.pageSize ?? 20,
       ...(opts.pageToken ? { pageToken: opts.pageToken } : {}),
     }),
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(12000),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
