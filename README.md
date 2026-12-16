@@ -32,3 +32,27 @@ Private tool for finding local businesses in Romania and Lebanon and sending the
 ## Scheduled jobs (from Phase 2)
 
 Jobs are Next.js API routes under `/api/jobs/*` (Node runtime, because Nodemailer and IMAP need Node). Supabase `pg_cron` calls them with the `CRON_SECRET`. Details are added with each phase.
+
+## Phase 2: finding businesses
+
+1. Run `supabase/migrations/0002_phase2.sql` in the Supabase SQL editor.
+2. Add `GOOGLE_PLACES_API_KEY` (and `CRON_SECRET`, any long random text) to your environment (Vercel: Settings → Environment Variables), then redeploy.
+3. Open **Campaigns**, create one (market, city, category) and press **Run now**. New businesses appear in **Leads**, sorted by priority.
+
+Duplicates are skipped by Google place id, website and phone number, across all campaigns and both markets.
+Each run fetches at most 5 result pages (about 100 businesses) and saves at most 100 new leads.
+
+### Scheduled daily run
+
+Enable the `pg_cron` and `pg_net` extensions in Supabase (Database → Extensions), then run this once in the SQL editor. Replace the two placeholders. **Not tested yet on a real project.**
+
+```sql
+select cron.schedule('discover-daily', '0 6 * * *', $$
+  select net.http_post(
+    url := 'https://YOUR-SITE.vercel.app/api/jobs/discover',
+    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET')
+  );
+$$);
+```
+
+Only campaigns marked "scheduled" run. Check Google Cloud pricing and set a budget alert before scheduling.
