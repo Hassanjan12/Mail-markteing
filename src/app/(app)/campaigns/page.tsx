@@ -13,14 +13,19 @@ export default async function CampaignsPage() {
   const filter = await getMarketFilter();
   const { data: allMarkets } = await supabase.from("markets").select("id, code, name").order("code", { ascending: false });
   const { ids } = await marketIdsFor(supabase, filter);
-  const { data: campaigns } = ids.length
+  const { data: campaigns, error: listError } = ids.length
     ? await supabase.from("campaigns").select("id, name, city, category, status, auto_run, max_new_per_run, last_run_at, last_run_counts, markets(code)").in("market_id", ids).order("created_at", { ascending: false })
-    : { data: [] };
+    : { data: [], error: null };
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Campaigns</h1>
       <CampaignForm markets={allMarkets ?? []} defaultCode={filter === "ALL" ? "RO" : filter} />
+      {listError && (
+        <Card className="border-red-300 bg-red-50 text-sm text-red-700">
+          Could not load campaigns: {listError.message}. If it mentions a missing column, run supabase/migrations/0002_phase2.sql in the Supabase SQL editor.
+        </Card>
+      )}
       <div className="space-y-3">
         {(campaigns ?? []).length === 0 && <Card className="text-sm text-slate-600">No campaigns yet. Create one above.</Card>}
         {(campaigns ?? []).map((c) => {

@@ -6,18 +6,23 @@ export default async function LeadsPage() {
   const supabase = await createClient();
   const filter = await getMarketFilter();
   const { ids } = await marketIdsFor(supabase, filter);
-  const { data: leads } = ids.length
+  const { data: leads, error: listError } = ids.length
     ? await supabase
         .from("leads")
         .select("id, business_name, category, city, website_url, website_host, rating, review_count, priority_score, status, markets(code)")
         .in("market_id", ids)
         .order("priority_score", { ascending: false })
         .limit(200)
-    : { data: [] };
+    : { data: [], error: null };
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-semibold">Leads <span className="text-base font-normal text-slate-500">· top {leads?.length ?? 0} by priority</span></h1>
+      {listError && (
+        <Card className="border-red-300 bg-red-50 text-sm text-red-700">
+          Could not load leads: {listError.message}. If it mentions a missing column, run supabase/migrations/0002_phase2.sql.
+        </Card>
+      )}
       {(leads ?? []).length === 0 ? (
         <Card className="text-sm text-slate-600">No leads yet. Create a campaign and press “Run now”.</Card>
       ) : (
