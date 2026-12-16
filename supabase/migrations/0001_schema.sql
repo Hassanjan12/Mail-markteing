@@ -193,3 +193,10 @@ end $$;
 create policy "admin_users self read" on admin_users for select using (user_id = auth.uid());
 -- Background jobs and public pages (website check, demo form) use the service-role key on the server,
 -- which bypasses RLS. No table is readable by anonymous visitors.
+
+-- ---------- Explicit privileges ----------
+-- Needed when "Grant API access to new tables automatically" is OFF in Supabase.
+-- anon (not logged in) gets nothing. RLS above still restricts logged-in users to admins.
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant execute on function is_admin() to authenticated, service_role;
