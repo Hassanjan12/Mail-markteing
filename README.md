@@ -71,3 +71,55 @@ What it does for each lead:
 - Sites that don't load are retried up to 3 times, then marked "unreachable".
 
 Scheduled: call `/api/jobs/enrich` the same way as the discover job (e.g. every 15 minutes).
+
+## Phases 4–8: AI emails, sending, replies, reminder, dashboard, one click
+
+Run `supabase/migrations/0004_phase4_8.sql` in the Supabase SQL editor.
+
+### What you need to add (Vercel → Settings → Environment Variables, then Redeploy)
+
+| Variable | What |
+|---|---|
+| `ANTHROPIC_API_KEY` | Key from console.anthropic.com (writes and sorts the emails). Pay-as-you-go: set a monthly limit there. |
+| `CLAUDE_MODEL` | Optional. Default `claude-opus-5-5`. Settings page overrides it. |
+| `MAIL_RO_SMTP_HOST`, `MAIL_RO_SMTP_PORT` (587), `MAIL_RO_USER`, `MAIL_RO_PASS`, `MAIL_RO_FROM` (optional) | Mailbox used for Romania (sending). |
+| `MAIL_RO_IMAP_HOST`, `MAIL_RO_IMAP_PORT` (993) | Same mailbox, for reading replies. |
+| `MAIL_LB_*` | Same for Lebanon (can be the same mailbox). |
+| `CRON_SECRET` | Long random text, protects the scheduled jobs. |
+
+Use a separate sending domain with SPF, DKIM and DMARC set up, and warm it up slowly (a few emails a day for 2–3 weeks).
+
+### Daily use
+
+1. **Settings**: your real name, signature with contact details (legally required), test email, summary email. Dry run stays ON.
+2. **Overview → Run everything now**: reads replies (STOP first) → checks websites → writes 1–2 emails → sends approved ones (inside hours and limits). Press again to continue.
+3. **Review Queue**: check facts, edit, Approve / Skip / Rewrite. With dry run ON, approved emails go only to your test address.
+4. **Inbox**: replies sorted automatically (interested / question / not interested / STOP / auto-reply / complaint). Change a label if wrong.
+5. **Follow-ups**: after 28 days with no answer, press once to send the ONE reminder (same thread). Never a third email.
+6. When you are happy with ~20 emails and a lawyer has checked the setup: untick Dry run. Optionally turn on Auto-approve and Autopilot per market.
+
+### Safety rules built in
+
+- Max 2 outgoing emails per business (checked right before every send).
+- Opt-out list checked right before every send; STOP replies (ro/ar/fr/en words) are caught by fixed rules, not AI, and added instantly; both markets.
+- Signature and STOP line are added by the code, not the AI, so they are always present.
+- Sending only Mon–Fri inside each market's hours, max per day (rolling 24 h), 2 per market per run.
+- Safety brake: market pauses when bounces exceed 5% (or 2 bounces before 10 emails), or on any spam complaint.
+- Dry run ON by default.
+- Leads that never responded are deleted after the retention period (default 6 months); the opt-out list is kept.
+
+### Autopilot schedule (pg_cron) — not tested on a real project yet
+
+```sql
+select cron.schedule('outreach-tick', '*/10 * * * *', $$
+  select net.http_post(
+    url := 'https://YOUR-SITE.vercel.app/api/jobs/tick',
+    headers := jsonb_build_object('Authorization', 'Bearer YOUR_CRON_SECRET'),
+    timeout_milliseconds := 60000
+  );
+$$);
+```
+
+It only works on markets where **Autopilot** is ticked in Settings. It also runs at most one scheduled campaign search per run (each campaign at most every 20 h), housekeeping and the daily summary.
+
+Not built yet: public website-check page, demo request form.

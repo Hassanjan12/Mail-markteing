@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { EnrichButton } from "@/components/enrich-button";
 import { createClient } from "@/lib/supabase/server";
@@ -10,6 +11,14 @@ const STATUS_STYLE: Record<string, string> = {
   found: "bg-slate-100 text-slate-700",
   enriched: "bg-green-100 text-green-800",
   no_email: "bg-amber-100 text-amber-800",
+  draft_ready: "bg-blue-100 text-blue-800",
+  approved: "bg-blue-100 text-blue-800",
+  sent: "bg-indigo-100 text-indigo-800",
+  interested: "bg-green-200 text-green-900",
+  question: "bg-blue-100 text-blue-800",
+  opted_out: "bg-red-100 text-red-800",
+  bounced: "bg-red-100 text-red-800",
+  won: "bg-green-300 text-green-900",
 };
 
 function scoreStyle(score: number | null) {
@@ -67,7 +76,7 @@ export default async function LeadsPage() {
                 const host = normalizeHost(l.website_url);
                 return (
                   <tr key={l.id} className="border-b border-slate-100 align-top">
-                    <td className="p-3"><div className="font-medium">{l.business_name}</div><div className="text-xs text-slate-500">{l.category} · {l.city}</div></td>
+                    <td className="p-3"><Link href={`/leads/${l.id}`} className="font-medium underline">{l.business_name}</Link><div className="text-xs text-slate-500">{l.category} · {l.city}</div></td>
                     <td className="p-3">
                       {host ? <a href={l.website_url!} target="_blank" rel="noreferrer" className="text-blue-700 underline">{host}</a>
                         : <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">No website</span>}
@@ -87,7 +96,7 @@ export default async function LeadsPage() {
                     </td>
                     <td className="p-3">{l.rating ?? "–"}{l.review_count ? <span className="text-xs text-slate-500"> ({l.review_count})</span> : null}</td>
                     <td className="p-3 font-medium">{l.priority_score}</td>
-                    <td className="p-3"><span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_STYLE[l.status] ?? "bg-slate-100"}`}>{l.status.replace("_", " ")}</span></td>
+                    <td className="p-3"><span className={`rounded px-1.5 py-0.5 text-xs ${STATUS_STYLE[l.status] ?? "bg-slate-100"}`}>{l.status.replace(/_/g, " ")}</span></td>
                   </tr>
                 );
               })}
